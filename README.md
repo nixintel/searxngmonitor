@@ -50,40 +50,37 @@ on inside this folder.** If you close the terminal, open a new one and run `cd s
 
 ### Step 2: Create your settings file and set your passwords
 
-Copy the example settings file, then open it in a text editor.
+Run the setup script. It creates your settings file, `.env`, and fills in the passwords for you.
 
 **Windows (PowerShell):**
 
 ```powershell
-Copy-Item .env.example .env
-notepad .env
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
 **macOS / Linux:**
 
 ```bash
-cp .env.example .env
-nano .env
+bash setup.sh
 ```
 
-Find these two lines:
+The script asks for an **admin password**. This is the password you log in to the app with.
 
-```
-ADMIN_PASSWORD=change-me
-POSTGRES_PASSWORD=change-me
-```
+* To choose your own, type it and press **Enter**, then type it again to confirm. Nothing appears on screen
+  while you type. Use at least 8 characters, with no spaces or single quotes (`'`).
+* To have one made for you, just press **Enter**. The script shows the new password once at the end, so
+  **write it down**.
 
-Change each `change-me` to a password of your choice:
+The script also creates a random database password and the app's other secret keys. You never need to type
+these anywhere.
 
-* `ADMIN_PASSWORD` is the password you log in to the app with.
-* `POSTGRES_PASSWORD` protects the database. You never type it anywhere else, so it can be any long random
-  string. Use a different password from `ADMIN_PASSWORD`.
+If you run the script again later, it asks before replacing your `.env`, keeps a copy of the old file as
+`.env.bak.<date>`, and keeps your existing database password so the app can still connect to its database.
 
-Save and close the file. In nano, press **Ctrl+O**, **Enter**, then **Ctrl+X**. Leave everything else as it is.
-
-> ⚠️ Set `POSTGRES_PASSWORD` **before** you start the app for the first time. The database is created with
-> this password on the first start, and changing it afterwards stops the app from connecting (see
-> [Troubleshooting](#troubleshooting)).
+> **Prefer to edit the file yourself?** Copy `.env.example` to `.env`, open it in a text editor, and change
+> each `change-me` to a password of your own. Use a long random string for `POSTGRES_PASSWORD` and set it
+> **before** the first start: the database is created with this password, and changing it afterwards stops
+> the app from connecting (see [Troubleshooting](#troubleshooting)).
 
 ### Step 3: Start the app
 
@@ -108,7 +105,7 @@ to refresh.
 Open **<http://localhost:8000>** in your browser and log in with:
 
 * **Username:** `admin`
-* **Password:** the one you set in Step 2
+* **Password:** the one you chose or wrote down in Step 2. It's also in `.env`, on the `ADMIN_PASSWORD=` line.
 
 You're ready. Go to [Your first monitor](#your-first-monitor).
 
