@@ -390,7 +390,7 @@ a.badge-soft:hover { filter: brightness(1.08); }
 
 /* empty state */
 .empty-state { border: 1px dashed var(--app-border-strong); border-radius: .9rem; background: var(--app-surface); }
-.empty-state .bi { font-size: 2rem; color: var(--app-accent); }
+.empty-state > .bi { font-size: 2rem; color: var(--app-accent); }  /* the big icon only, not icons in its buttons */
 
 /* login */
 .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; }
