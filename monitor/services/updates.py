@@ -21,6 +21,9 @@ logger = logging.getLogger("monitor.updates")
 
 CACHE_KEY = "monitor:searxng:update"
 CACHE_TTL = 3 * 24 * 3600
+QUEUED_KEY = "monitor:searxng:update:queued"
+PROBE_KEY = "monitor:searxng:update:probe"
+RECHECK_SECONDS = 300
 VERSION_RE = re.compile(r"^(\d{4})\.(\d{1,2})\.(\d{1,2})-[0-9a-f]+$")
 UPDATE_COMMANDS = ["docker compose pull searxng searxng-proxy searxng-tor", "docker compose up -d"]
 
@@ -120,3 +123,20 @@ def cached():
     if not settings.SEARXNG_UPDATE_CHECK:
         return None
     return cache.get(CACHE_KEY)
+
+
+def needs_check():
+    """Whether the beat tick should queue a fresh check.
+
+    True if there's no result yet, or if an update notice is showing and the running SearXNG has changed since
+    (someone ran the update commands), so the notice clears within minutes instead of at the next 12-hourly check.
+    The local instances are probed at most every RECHECK_SECONDS, and only while a notice is showing; Docker Hub
+    isn't contacted here.
+    """
+    result = cached()
+    if result is None:
+        return settings.SEARXNG_UPDATE_CHECK
+    if not result.get("update_available") or not cache.add(PROBE_KEY, 1, RECHECK_SECONDS):
+        return False
+    running = running_version()
+    return bool(running) and running != result["running"]

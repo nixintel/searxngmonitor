@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 
 from monitor import tasks
 from monitor.models import LogEntry, SavedSearch, SearchResult, SearchRun
+from monitor.services import health
 from monitor.services.searxng import SearxngError, fetch_results, is_usable_url, normalize_url, url_hash, validate_engines
 from monitor.templatetags.monitor_tags import safe_href
 
@@ -317,3 +318,38 @@ class AdminShortcutTests(TestCase):
         resp = self.client.get(reverse("dashboard"))
         self.assertEqual(resp.status_code, 200)
         self.assertNotContains(resp, "Admin panel")
+
+
+@override_settings(DISPATCH_INTERVAL_SECONDS=60)
+class BeatHealthTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_never_started(self):
+        self.assertEqual(health.check_beat(), (False, "no dispatch recorded yet"))
+
+    def test_starting_is_not_a_failure(self):
+        cache.set(health.BEAT_STARTED_KEY, timezone.now() - timedelta(seconds=30))
+        ok, detail = health.check_beat()
+        self.assertIsNone(ok)
+        self.assertIn("starting", detail)
+        # A heartbeat from before this start (e.g. an earlier run) doesn't count.
+        cache.set(health.BEAT_HEARTBEAT_KEY, timezone.now() - timedelta(minutes=10))
+        self.assertIsNone(health.check_beat()[0])
+
+    def test_healthy_after_first_dispatch(self):
+        cache.set(health.BEAT_STARTED_KEY, timezone.now() - timedelta(seconds=70))
+        tasks.dispatch_due_searches.run()
+        ok, detail = health.check_beat()
+        self.assertTrue(ok)
+        self.assertIn("last dispatch", detail)
+
+    def test_fails_if_first_dispatch_never_comes(self):
+        cache.set(health.BEAT_STARTED_KEY, timezone.now() - timedelta(minutes=5))
+        self.assertFalse(health.check_beat()[0])
+
+    def test_start_signal_records_time(self):
+        from config.celery import record_beat_start
+
+        record_beat_start()
+        self.assertIsNotNone(cache.get(health.BEAT_STARTED_KEY))

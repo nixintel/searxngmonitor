@@ -40,10 +40,9 @@ def dispatch_due_searches():
     """Beat tick: queue every enabled search whose next_run_at has passed."""
     now = timezone.now()
     cache.set(BEAT_HEARTBEAT_KEY, now, timeout=None)
-    # The 12-hourly update check first fires 12h after beat starts; check sooner if there's no result yet.
-    if settings.SEARXNG_UPDATE_CHECK and updates.cached() is None and cache.add(
-        "monitor:searxng:update:queued", 1, timeout=3600
-    ):
+    # The 12-hourly update check first fires 12h after beat starts. Check sooner if there's no result yet,
+    # or if SearXNG was updated while the "update available" notice was showing.
+    if updates.needs_check() and cache.add(updates.QUEUED_KEY, 1, timeout=600):
         check_searxng_update.delay()
     with transaction.atomic():
         due = list(
@@ -178,6 +177,7 @@ def reap_stale_runs():
 def check_searxng_update():
     """Refresh the cached "is a newer SearXNG available?" result (shown in Ops -> Health and on the dashboard)."""
     result = updates.check(force=True)
+    cache.delete(updates.QUEUED_KEY)
     if result is None:
         return "disabled"
     return "error" if result.get("error") else ("update available" if result["update_available"] else "up to date")

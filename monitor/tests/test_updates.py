@@ -136,6 +136,34 @@ class UpdateCheckTests(TestCase):
             tasks.dispatch_due_searches.run()
         delay.assert_called_once()
 
+    def test_notice_clears_soon_after_updating(self):
+        self.check()  # notice showing: running 2026.11.19
+        with mock.patch.object(tasks.check_searxng_update, "delay") as delay:
+            # Not updated yet: the local probe finds the same version and nothing is queued.
+            with mock.patch("monitor.services.updates.requests.get", side_effect=fake_get()):
+                tasks.dispatch_due_searches.run()
+            delay.assert_not_called()
+            # Updated: the next probe (after RECHECK_SECONDS) sees the new version and queues a full check.
+            cache.delete(updates.PROBE_KEY)
+            new = fake_get(versions={"direct": "2026.11.30+cd6d28091"})
+            with mock.patch("monitor.services.updates.requests.get", side_effect=new) as get:
+                tasks.dispatch_due_searches.run()
+                tasks.dispatch_due_searches.run()  # probe rate-limited: no second probe or queue
+            delay.assert_called_once()
+            self.assertNotIn(mock.call(HUB, timeout=10, headers=mock.ANY), get.call_args_list)
+        with mock.patch("monitor.services.updates.requests.get", side_effect=new):
+            tasks.check_searxng_update.run()
+        self.assertFalse(updates.cached()["update_available"])
+        self.assertIsNone(cache.get(updates.QUEUED_KEY))  # a later update can queue again
+
+    def test_no_probe_when_no_notice_is_showing(self):
+        self.check(versions={"direct": "2026.11.30+cd6d28091"})  # up to date
+        with mock.patch("monitor.services.updates.requests.get") as get, \
+                mock.patch.object(tasks.check_searxng_update, "delay") as delay:
+            tasks.dispatch_due_searches.run()
+        get.assert_not_called()
+        delay.assert_not_called()
+
 
 @override_settings(SEARXNG_UPDATE_CHECK=True, SEARXNG_UPDATE_CHECK_URL=HUB, SEARXNG_URL=URLS["direct"],
                    SEARXNG_PROXY_URL=URLS["proxy"], SEARXNG_TOR_URL=URLS["tor"])

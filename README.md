@@ -414,7 +414,7 @@ The first downloads the newest SearXNG. The second restarts the three SearXNG co
 results and settings are kept. Searches pause for about 20 seconds while SearXNG restarts. If Tor is on, the Tor
 search engine restarts once Tor has reconnected.
 
-The dashboard box goes away at the next check, within 12 hours.
+The dashboard box goes away within about 5 minutes, once the app sees the new version running.
 
 ### Update everything else
 

@@ -9,6 +9,7 @@ from django.db import connection
 from django.utils import timezone
 
 BEAT_HEARTBEAT_KEY = "monitor:beat:last_dispatch"
+BEAT_STARTED_KEY = "monitor:beat:started"  # set by config.celery when the beat process starts
 
 
 def _timed(name, fn):
@@ -98,11 +99,17 @@ def check_workers():
 
 
 def check_beat():
+    now = timezone.now()
     last = cache.get(BEAT_HEARTBEAT_KEY)
+    started = cache.get(BEAT_STARTED_KEY)
+    limit = settings.DISPATCH_INTERVAL_SECONDS * 3
+    # Beat's first dispatch comes one interval after it starts: don't report a failure while it's on its way.
+    if started and (not last or last < started) and (now - started).total_seconds() < limit:
+        return None, (f"starting: beat started {int((now - started).total_seconds())}s ago, first dispatch due "
+                      f"within {settings.DISPATCH_INTERVAL_SECONDS}s")
     if not last:
         return False, "no dispatch recorded yet"
-    age = (timezone.now() - last).total_seconds()
-    limit = settings.DISPATCH_INTERVAL_SECONDS * 3
+    age = (now - last).total_seconds()
     return age < limit, f"last dispatch {int(age)}s ago"
 
 
