@@ -36,24 +36,22 @@ def recipient_for(search=None):
     return own or _app_settings().notify_address or settings.NOTIFY_EMAIL_TO
 
 
-TEST_INBOX_HOSTS = {"mailpit"}
+NO_EMAIL_SERVER = "No email server is configured (EMAIL_HOST is empty in .env)."
 
 
-def is_test_inbox():
-    """True when email goes to the bundled Mailpit test inbox (nothing reaches real mailboxes)."""
-    return settings.EMAIL_BACKEND.endswith("smtp.EmailBackend") and \
-        (settings.EMAIL_HOST or "").strip().lower() in TEST_INBOX_HOSTS
+def email_configured():
+    return not settings.EMAIL_BACKEND.endswith("smtp.EmailBackend") or bool(settings.EMAIL_HOST)
 
 
 def email_status(check_connection=True):
     """Where does email go? Returns a dict with:
 
-    mode: "test" (Mailpit test inbox), "real" (a real SMTP server), "unconfigured" or "unreachable";
-    ok: messages will be accepted; real: mode == "real"; message; default_recipient; inbox_url.
+    mode: "real" (a real SMTP server), "unconfigured" or "unreachable";
+    ok: messages will be accepted; real: mode == "real"; message; default_recipient.
     """
     default_recipient = recipient_for(None)
     backend = settings.EMAIL_BACKEND
-    base = {"default_recipient": default_recipient, "inbox_url": settings.MAILPIT_URL}
+    base = {"default_recipient": default_recipient}
 
     def result(mode, ok, message):
         return {**base, "mode": mode, "ok": ok, "real": mode == "real",
@@ -61,10 +59,9 @@ def email_status(check_connection=True):
 
     if not backend.endswith("smtp.EmailBackend"):
         return result("real", True, f"Using {backend}")
+    if not email_configured():
+        return result("unconfigured", False, NO_EMAIL_SERVER)
     host, port = settings.EMAIL_HOST, settings.EMAIL_PORT
-    if not host:
-        return result("unconfigured", False, "No email server is configured (EMAIL_HOST is empty in .env).")
-    test = is_test_inbox()
     if check_connection:
         key = f"monitor:smtp-reachable:{host}:{port}"
         error = cache.get(key)
@@ -76,20 +73,18 @@ def email_status(check_connection=True):
                 error = str(exc) or exc.__class__.__name__
             cache.set(key, error, 60)
         if error:
-            if test:
-                return result("unreachable", False, (
-                    "The Mailpit test inbox isn't running (add \"mail\" to COMPOSE_PROFILES in .env), "
-                    "and no real email server is configured."))
             return result("unreachable", False, f"The email server {host}:{port} is not reachable ({error}).")
-    if test:
-        return result("test", True, (
-            "Test mode: alert emails are caught by the Mailpit test inbox and are not delivered to real "
-            "mailboxes."))
     return result("real", True, f"Real email via {host}:{port}")
 
 
 def send_new_results_email(run):
     search = run.search
+    if not email_configured():
+        logger.warning(
+            "Email notification skipped for '%s': %s", search.name, NO_EMAIL_SERVER,
+            extra={"search_id": search.id, "run_id": run.id},
+        )
+        return False
     to = recipient_for(search)
     if not to:
         logger.warning(
@@ -124,6 +119,8 @@ def send_new_results_email(run):
 
 
 def send_test_email(to=None):
+    if not email_configured():
+        raise NotifyError(NO_EMAIL_SERVER)
     to = to or recipient_for(None)
     if not to:
         raise NotifyError("No recipient: enter an address or set a default notification address first.")

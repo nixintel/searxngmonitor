@@ -15,14 +15,7 @@
 
   <div class="card mb-3 {% if not email_status.real %}border-warning{% endif %}" id="email"><div class="card-body">
     <h2 class="h6 text-body-secondary text-uppercase">Email</h2>
-    {% if email_status.mode == "test" %}
-      <div class="alert alert-warning py-2 small">
-        <strong><i class="bi bi-inbox"></i> Test inbox mode.</strong> Alert emails go to the Mailpit test inbox at
-        <a href="{{ email_status.inbox_url }}" target="_blank" rel="noopener">{{ email_status.inbox_url }}</a>
-        and are <strong>not delivered to real mailboxes</strong>. To receive real email, follow
-        <em>How to send real email</em> below.
-      </div>
-    {% elif email_status.ok %}
+    {% if email_status.ok %}
       <div class="small mb-2"><span class="badge-soft badge-soft-success"><i class="bi bi-check-circle-fill"></i> Real email</span> {{ email_status.message }}</div>
     {% else %}
       <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle-fill"></i> {{ email_status.message }}

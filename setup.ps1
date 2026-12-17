@@ -1,4 +1,4 @@
-# Creates .env from .env.example and fills in passwords and secrets.
+# Creates .env: asks for the login username and password, and generates every other secret.
 # Usage: .\setup.ps1   (run from the searxngmonitor folder)
 # If PowerShell blocks the script, run:
 #   powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -37,6 +37,11 @@ function Get-EnvValue([string]$Key, [string]$Path) {
     return ''
 }
 
+# Letters, digits and . _ - @ + only, up to 150 characters (Django's username rules).
+function Test-Username([string]$Value) {
+    return $Value -match '\A[A-Za-z0-9._@+-]{1,150}\z'
+}
+
 # Quote a value for .env if it has characters Docker Compose would interpret.
 function ConvertTo-EnvValue([string]$Value) {
     if ($Value -match '^[A-Za-z0-9_.@%+=:,/-]+$') { return $Value }
@@ -51,6 +56,7 @@ function ConvertFrom-SecureToPlain([System.Security.SecureString]$Secure) {
 
 # ---- Existing .env?
 $ExistingPgPassword = ''
+$DefaultUser = 'admin'
 if (Test-Path -LiteralPath $Target) {
     Write-Host "A .env file already exists."
     $answer = Read-Host "Overwrite it? A backup will be kept. [y/N]"
@@ -59,14 +65,26 @@ if (Test-Path -LiteralPath $Target) {
         exit 0
     }
     $ExistingPgPassword = Get-EnvValue 'POSTGRES_PASSWORD' $Target
+    $ExistingUser = Get-EnvValue 'ADMIN_USER' $Target
+    if (Test-Username $ExistingUser) { $DefaultUser = $ExistingUser }
     $Backup = "$Target.bak.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
     Copy-Item -LiteralPath $Target -Destination $Backup
     Write-Host "Backed up the old file to $(Split-Path $Backup -Leaf)"
 }
 
+# ---- Admin username
+Write-Host ""
+Write-Host "Choose the username you will log in to the app with."
+while ($true) {
+    $AdminUser = Read-Host "Admin username [$DefaultUser]"
+    if ($AdminUser -eq '') { $AdminUser = $DefaultUser }
+    if (Test-Username $AdminUser) { break }
+    Write-Host "Use only letters, digits and . _ - @ + (no spaces, at most 150 characters)."
+}
+
 # ---- Admin password
 Write-Host ""
-Write-Host "Choose the password you will log in to the app with (user: admin)."
+Write-Host "Choose the password for $AdminUser."
 Write-Host "Press Enter without typing anything to generate a random one."
 $GeneratedAdmin = $false
 while ($true) {
@@ -95,6 +113,7 @@ if ($ExistingPgPassword -ne '' -and $ExistingPgPassword -ne 'change-me') {
 }
 
 $Values = [ordered]@{
+    'ADMIN_USER'        = $AdminUser
     'ADMIN_PASSWORD'    = ConvertTo-EnvValue $AdminPassword
     'POSTGRES_PASSWORD' = $PostgresPassword
     'DJANGO_SECRET_KEY' = New-RandomString 50
@@ -120,7 +139,7 @@ $text = ($out -join "`n") + "`n"
 # ---- Summary
 Write-Host ""
 Write-Host "Created .env"
-Write-Host "  Login user:        admin"
+Write-Host "  Login user:        $AdminUser"
 if ($GeneratedAdmin) {
     Write-Host "  Login password:    $AdminPassword   (generated - write it down)"
 } else {

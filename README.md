@@ -48,9 +48,10 @@ cd searxngmonitor
 This creates a `searxngmonitor` folder in your home folder and moves you into it. **Run every command from now
 on inside this folder.** If you close the terminal, open a new one and run `cd searxngmonitor` first.
 
-### Step 2: Create your settings file and set your passwords
+### Step 2: Run the setup script
 
-Run the setup script. It creates your settings file, `.env`, and fills in the passwords for you.
+The setup script asks you to choose a login, then creates the app's settings file, `.env`, for you. There is
+nothing to copy or edit by hand.
 
 **Windows (PowerShell):**
 
@@ -64,23 +65,20 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 bash setup.sh
 ```
 
-The script asks for an **admin password**. This is the password you log in to the app with.
+The script asks for the login you will use for the app:
 
-* To choose your own, type it and press **Enter**, then type it again to confirm. Nothing appears on screen
-  while you type. Use at least 8 characters, with no spaces or single quotes (`'`).
-* To have one made for you, just press **Enter**. The script shows the new password once at the end, so
-  **write it down**.
+1. **Admin username:** type one and press **Enter**, or just press **Enter** to use `admin`. Use only letters,
+   digits and `.` `_` `-` `@` `+`.
+2. **Admin password:** type one and press **Enter**, then type it again to confirm. Nothing appears on screen
+   while you type. Use at least 8 characters, with no spaces or single quotes (`'`). To have one made for you,
+   just press **Enter**. The script shows the new password once at the end, so **write it down**.
 
 The script also creates a random database password and the app's other secret keys. You never need to type
 these anywhere.
 
 If you run the script again later, it asks before replacing your `.env`, keeps a copy of the old file as
-`.env.bak.<date>`, and keeps your existing database password so the app can still connect to its database.
-
-> **Prefer to edit the file yourself?** Copy `.env.example` to `.env`, open it in a text editor, and change
-> each `change-me` to a password of your own. Use a long random string for `POSTGRES_PASSWORD` and set it
-> **before** the first start: the database is created with this password, and changing it afterwards stops
-> the app from connecting (see [Troubleshooting](#troubleshooting)).
+`.env.bak.<date>`, and keeps your existing database password so the app can still connect to its database. Other
+settings you changed in `.env`, such as email, go back to their defaults; copy them over from the backup.
 
 ### Step 3: Start the app
 
@@ -104,8 +102,10 @@ to refresh.
 
 Open **<http://localhost:8000>** in your browser and log in with:
 
-* **Username:** `admin`
-* **Password:** the one you chose or wrote down in Step 2. It's also in `.env`, on the `ADMIN_PASSWORD=` line.
+* **Username:** the one you chose in Step 2 (`admin` if you just pressed Enter).
+* **Password:** the one you chose or wrote down in Step 2.
+
+Both are also in `.env`, on the `ADMIN_USER=` and `ADMIN_PASSWORD=` lines.
 
 You're ready. Go to [Your first monitor](#your-first-monitor).
 
@@ -254,18 +254,8 @@ doesn't apply to them, because the feed is fetched directly from Google.
 
 ### Email
 
-Out of the box, email alerts go to a **test inbox** called Mailpit, not to real mailboxes. Mailpit catches every
-email the app sends so you can see what the alerts look like, but **nothing is delivered to a real address**. The
-app shows this as **"Test inbox"** on the search form, the dashboard and the Settings page.
-
-**Try it with the test inbox:**
-
-1. Edit a search and tick **Email me about new results**.
-2. Enter any address, e.g. `me@example.com` (it doesn't need to be real), or set a default address under
-   **Settings**.
-3. Open **<http://localhost:8025>** to read the alert emails.
-
-**Sending real email**
+Email alerts are **off until you connect an email server**. Until then, the search form and the Settings page say
+*No email server is configured*. Everything else works without it, including Slack alerts.
 
 The app doesn't deliver email itself. It hands each message to an **email server (SMTP server)** you have an
 account with, and that server delivers it, a bit like posting a letter at the post office:
@@ -296,6 +286,8 @@ through is treated as spam. So borrow an existing account. The easiest is **Gmai
 5. Run `docker compose up -d`. In **Settings**, the email status should now say **Real email via
    smtp.gmail.com:587**.
 6. Click **Send test email** with your own address, and check your inbox (and spam folder).
+7. Edit a search, tick **Email me about new results** and enter an address, or set a default address under
+   **Settings**.
 
 Other providers work the same way. Transactional email services such as Brevo, Mailgun or SendGrid give you an
 SMTP host, port, username and password to put in the same lines. Work Microsoft 365 accounts often block this
@@ -306,7 +298,8 @@ kind of login.
 | Test email fails with *535 … authentication failed* | The App Password is wrong (no spaces), or 2-Step Verification isn't turned on. |
 | *Email server … is not reachable* | Check `EMAIL_HOST` and `EMAIL_PORT`. Some networks block outgoing port 587. |
 | The email lands in spam | Mark it as "not spam" once and later alerts will arrive normally. |
-| Still says **Test inbox** | `EMAIL_HOST` is still `mailpit`. Edit `.env` and run `docker compose up -d`. |
+| Says *No email server is configured* | `EMAIL_HOST` is empty. Edit `.env` and run `docker compose up -d`. |
+| Says *mailpit:1025 is not reachable* | Your `.env` is from an older version, which included a test inbox called Mailpit. Set `EMAIL_HOST` to a real email server, or leave it empty to turn email off, and delete the `MAILPIT_URL` line. Then run `docker compose up -d --remove-orphans`, which also removes the old Mailpit container. |
 
 > The App Password is stored in plain text in `.env`. Use a throwaway account, and delete the App Password at
 > <https://myaccount.google.com/apppasswords> when the course is over.
@@ -440,6 +433,7 @@ Set these in `.env`, then run `docker compose up -d`:
 | *The image for the service you're trying to recreate has been removed* or *Pulling beat (searxngmonitor-app)* | You typed `docker-compose` (with a hyphen). That is the old Compose v1, which can't build this app. Answer **N**, then use `docker compose` (with a space). |
 | *'compose' is not a docker command* or *unknown shorthand flag: 'd' in -d* | The Compose v2 plugin isn't installed (Linux). Run `sudo apt update`, then `sudo apt install docker-compose-v2` (Docker from Ubuntu's `docker.io` package) or `sudo apt install docker-compose-plugin` (Docker from Docker's own repository). Check with `docker compose version`, then try again. |
 | *permission denied* … `docker.sock` (Linux) | Run `sudo usermod -aG docker $USER`, log out and back in, then try again. |
+| *env file … .env not found* or *set POSTGRES_PASSWORD in .env* | The setup script hasn't been run. Do [Step 2](#step-2-run-the-setup-script), then start the app again. |
 | The browser can't open localhost:8000 | Run `docker compose ps`. If `web` isn't *healthy*, wait a minute. Still not working? Run `docker compose logs web` and look at the last lines. |
 | *Port 8000 is already allocated* | Another program is using that port. In `.env`, change `WEB_PORT=8000` to `WEB_PORT=8080` and `APP_BASE_URL` to `http://localhost:8080`, run `docker compose up -d`, and use <http://localhost:8080>. |
 | Forgot your password | Change `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`. The new password applies once `web` restarts. |
@@ -592,8 +586,8 @@ Everything in the app can also be done from scripts. Browse and try the API at *
 while logged in. From a terminal:
 
 ```bash
-# 1. Get a token (replace YOUR_PASSWORD)
-curl -X POST http://localhost:8000/api/v1/auth/token/ -d username=admin -d password=YOUR_PASSWORD
+# 1. Get a token (replace YOUR_USERNAME and YOUR_PASSWORD)
+curl -X POST http://localhost:8000/api/v1/auth/token/ -d username=YOUR_USERNAME -d password=YOUR_PASSWORD
 
 # 2. Use it (replace YOUR_TOKEN)
 curl -H "Authorization: Token YOUR_TOKEN" http://localhost:8000/api/v1/searches/
@@ -607,8 +601,9 @@ Run `docker compose up -d` after any change.
 
 | Setting | What it does |
 |---|---|
+| `ADMIN_USER` | Your login username. Changing it creates a second login; the old one keeps working. |
 | `ADMIN_PASSWORD` | Your login password. |
-| `POSTGRES_PASSWORD` | The database password. Set it before the first start and don't change it afterwards. |
+| `POSTGRES_PASSWORD` | The database password, generated by the setup script. Don't change it after the first start. |
 | `WEB_PORT` | The port for the app (default `8000`). |
 | `TIME_ZONE` | Time zone for displayed times, e.g. `Europe/London`. |
 | `DEFAULT_ENGINES` | Engines ticked by default for new searches (also editable under **Settings**). |
@@ -616,9 +611,9 @@ Run `docker compose up -d` after any change.
 | `SEARXNG_TOR_TIMEOUT` | Seconds to wait for a Tor (ahmia/torch) search (default `60`). Keep it above 30, the engines' own limit. |
 | `SEARXNG_UPDATE_CHECK` | `false` stops the twice-daily check for SearXNG updates (default `true`). See [Keeping SearXNG up to date](#keeping-searxng-up-to-date). |
 | `SEARXNG_UPDATE_MIN_AGE_DAYS` | How many days behind SearXNG must be before the update notice shows (default `7`). |
-| `EMAIL_*` | Email server details (see [Email](#email)). Leave as `mailpit` for the test inbox. |
+| `EMAIL_*` | Email server details (see [Email](#email)). Email alerts are off while `EMAIL_HOST` is empty. |
 | `SLACK_WEBHOOK_URL` | A default Slack webhook (you can also set it under **Settings**). |
-| `COMPOSE_PROFILES` | Extras to run: `mail` (test inbox) and `flower` (task dashboard on port 5555). The proxy is set up under **Settings**. |
+| `COMPOSE_PROFILES` | Extras to run: `flower` (task dashboard on port 5555). The proxy is set up under **Settings**. |
 
 
 ## License

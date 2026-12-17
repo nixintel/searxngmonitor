@@ -1,8 +1,7 @@
 # SearXNG Monitor stack.
-#   docker compose up -d --build
-# Optional profiles (set COMPOSE_PROFILES in .env, comma separated):
+#   ./setup.sh or .\setup.ps1 (creates .env), then: docker compose up -d --build
+# Optional profile (set COMPOSE_PROFILES in .env):
 #   flower - Celery Flower dashboard on :5555
-#   mail   - Mailpit SMTP sink + web UI on :8025 (for testing email alerts)
 # Tor (for the ahmia/torch .onion engines) is always bundled but stays OFF until it is turned on in
 # Settings -> Tor: until then the tor service makes no connections and searxng-tor doesn't start.
 
@@ -215,13 +214,6 @@ services:
         done
     depends_on:
       - tor
-
-  mailpit:
-    image: axllent/mailpit:latest
-    profiles: ["mail"]
-    restart: unless-stopped
-    ports:
-      - "${MAILPIT_PORT:-8025}:8025"
 
 volumes:
   pgdata:
